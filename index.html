@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fergus Price</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0b0b0d;--card:#1b1b1e;--tx:#fff;--mut:#8d8d93;--up:#2fbf71;--dn:#e5484d;--bar:#1f1f23;--seg:#2a2a2f;--on:#0e0e10}
+:root.light{--bg:#f2f2f5;--card:#fff;--tx:#111;--mut:#6b6b73;--bar:#fff;--seg:#e4e4ea;--on:#fff}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:Vazirmatn,Tahoma,system-ui,sans-serif;padding:14px 14px 190px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:var(--card);border-radius:28px;padding:16px;min-height:150px;display:flex;flex-direction:column;justify-content:space-between}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:6px}
+.name{font-weight:600;font-size:15px;text-align:left}
+.ico{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;flex:none}
+.chg{font-size:13px;font-weight:600;direction:ltr;text-align:left}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.val{direction:ltr;text-align:left;font-size:26px;font-weight:700;line-height:1.1}
+.val small{font-size:11px;color:var(--mut);font-weight:500;margin-left:4px}
+.bar{position:fixed;inset:auto 0 0 0;background:var(--bar);border-radius:26px 26px 0 0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.meta{display:flex;justify-content:space-between;align-items:center;color:var(--mut);font-size:13px;direction:ltr}
+.meta b{color:var(--tx);font-weight:600}
+.theme{width:40px;height:40px;border-radius:50%;border:0;background:var(--seg);color:var(--tx);font-size:18px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--seg);border-radius:22px;padding:3px;direction:ltr}
+.seg button{border:0;background:none;color:var(--mut);font:600 15px inherit;font-family:inherit;padding:11px;border-radius:19px}
+.seg button.on{background:var(--on);color:var(--tx)}
+#cur[hidden],#unit[hidden]{display:none}
+.err{text-align:center;color:var(--mut);padding:40px}
+</style>
+</head>
+<body>
+<div class="grid" id="grid"></div>
+<div class="bar">
+  <div class="meta"><b id="date"></b><span>@Fergus_price_bot</span><button class="theme" id="theme" aria-label="theme">☀</button></div>
+  <div class="seg" id="unit"><button data-u="usd" class="on">Dollar</button><button data-u="irt">Toman</button></div>
+  <div class="seg" id="tabs"><button data-t="fx" class="on">ارز و طلا</button><button data-t="crypto">ارزدیجیتال</button></div>
+</div>
+<script>
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
+
+// symbols are the codes used by gheymat.online; cards whose code is missing are skipped
+const FX = [['USD','دلار آمریکا','#3c5a9a'],['EUR','یورو','#1f4fb8'],['GBP','پوند انگلیس','#c8102e'],
+  ['SEKE','سکه امامی','#c9a227'],['GOLD18','گرم ۱۸','#d4a017'],['GOLD24','گرم ۲۴','#d4a017'],
+  ['TRY','لیر ترکیه','#e30a17'],['AED','درهم امارات','#00732f']];
+const CR = [['BTC','BTC','#f7931a'],['TRX','TRX','#e50914'],['TON','GRAM (TON)','#1e90ff'],['USDT','USDT','#26a17b'],
+  ['ETH','ETH','#627eea'],['SHIB','SHIB','#e8452c'],['XRP','XRP','#23292f'],['SOL','SOL','#9945ff']];
+
+let tab = 'fx', unit = 'usd', data = null;
+const $ = id => document.getElementById(id);
+
+function fmt(n){
+  if (n >= 1000) return Math.round(n).toLocaleString('en-US');
+  if (n >= 1) return n.toLocaleString('en-US',{maximumFractionDigits:4});
+  return n.toFixed(8).replace(/0+$/,'');
+}
+function render(){
+  const g = $('grid'); g.innerHTML = '';
+  if (!data){ g.innerHTML = '<div class="err">در حال دریافت قیمت‌ها…</div>'; return; }
+  const p = data.prices, usdt = p.USDT?.price;
+  const list = tab === 'fx' ? FX : CR;
+  $('unit').hidden = tab === 'fx';
+  for (const [code,label,color] of list){
+    const x = p[code]; if (!x) continue;
+    let v = x.price, u = 'تومان';
+    if (tab === 'crypto' && unit === 'usd' && usdt){ v = code === 'USDT' ? 1 : x.price/usdt; u = 'USDT'; }
+    const c = x.change || 0;
+    const chg = c ? `<div class="chg ${c>0?'up':'dn'}">${c>0?'▲':'▼'} ${Math.abs(c).toFixed(2)}%</div>` : '<div></div>';
+    g.insertAdjacentHTML('beforeend',
+      `<div class="card"><div class="top"><div class="name">${label}</div><div class="ico" style="background:${color}">${code.slice(0,3)}</div></div>
+       <div>${chg}<div class="val">${fmt(v)}<small>${u}</small></div></div></div>`);
+  }
+}
+function clock(){
+  const d = new Date();
+  $('date').textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(d);
+}
+async function load(){
+  try { data = await (await fetch('/api/prices')).json(); if (data.error) data = null; } catch { /* keep old data */ }
+  render();
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  tab = b.dataset.t; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); render();
+});
+document.querySelectorAll('#unit button').forEach(b => b.onclick = () => {
+  unit = b.dataset.u; document.querySelectorAll('#unit button').forEach(x => x.classList.toggle('on', x === b)); render();
+});
+$('theme').onclick = () => { document.documentElement.classList.toggle('light'); $('theme').textContent = document.documentElement.classList.contains('light') ? '☾' : '☀'; };
+clock(); setInterval(clock, 30000); load(); setInterval(load, 60000); // server cache is 6 min, so this is safe
+</script>
+</body>
+</html>
