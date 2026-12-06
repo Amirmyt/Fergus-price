@@ -1,7 +1,5 @@
 const UPSTREAM =
   'https://backend.gheymat.online/api/prices?quote_currency=IRT&price_source=GHEYMAT';
-const TON_URL =
-  'https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd&include_24hr_change=true';
 const TTL = 360; // 6 minutes
 
 export default {
@@ -25,16 +23,22 @@ export default {
           prices[sym] = { price: Number(p.buy_price), change: Number(p.change) };
         }
 
-        // TON is missing from the main source, so take its dollar price from CoinGecko
-        // and convert to toman with the USDT price.
-        if (!prices.TON?.price && prices.USDT?.price) {
+        // SOL and SHIB are not in the main source: take their dollar price from CoinGecko
+        // and convert to toman with the USDT price. If CoinGecko fails, those two cards are skipped.
+        const extra = { SOL: 'solana', SHIB: 'shiba-inu' };
+        const missing = Object.entries(extra).filter(([sym]) => !prices[sym]?.price);
+        if (missing.length && prices.USDT?.price) {
           try {
-            const t = await (await fetch(TON_URL, { headers: { accept: 'application/json' } })).json();
-            const ton = t['the-open-network'];
-            if (ton?.usd) {
-              prices.TON = { price: ton.usd * prices.USDT.price, change: ton.usd_24h_change || 0 };
+            const ids = missing.map(([, id]) => id).join(',');
+            const cg = await (await fetch(
+              'https://api.coingecko.com/api/v3/simple/price?ids=' + ids + '&vs_currencies=usd&include_24hr_change=true',
+              { headers: { accept: 'application/json', 'user-agent': 'fergus-price-bot' } }
+            )).json();
+            for (const [sym, id] of missing) {
+              const x = cg[id];
+              if (x?.usd) prices[sym] = { price: x.usd * prices.USDT.price, change: x.usd_24h_change || 0 };
             }
-          } catch (e) { /* skip TON if CoinGecko fails */ }
+          } catch (e) { /* skip */ }
         }
 
         const res = new Response(JSON.stringify({ updated: Date.now(), prices }), {
