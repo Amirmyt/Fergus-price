@@ -10,12 +10,13 @@
 :root.light{--bg:#f2f2f5;--card:#fff;--tx:#111;--mut:#6b6b73;--bar:#fff;--seg:#e4e4ea;--on:#fff}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
-body{background:var(--bg);color:var(--tx);font-family:Vazirmatn,Tahoma,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;padding:10px 10px 0}
-.grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:10px}
-.card{background:var(--card);border-radius:22px;padding:12px 14px;min-height:0;min-width:0;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+body{background:var(--bg);color:var(--tx);font-family:Vazirmatn,Tahoma,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
+.scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 10px 14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.card{background:var(--card);border-radius:22px;padding:12px 14px;min-width:0;min-height:132px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:6px}
-.name{font-weight:600;font-size:14px}
-.ico{position:relative;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:11px;color:#fff;flex:none;overflow:hidden}
+.name{font-weight:600;font-size:14px;min-width:0}
+.ico{position:relative;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:10px;color:#fff;flex:none;overflow:hidden}
 .ico img,.ico svg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .chg{font-size:12px;font-weight:600;direction:ltr;text-align:left}
 .up{color:var(--up)}.dn{color:var(--dn)}
@@ -23,7 +24,7 @@ body{background:var(--bg);color:var(--tx);font-family:Vazirmatn,Tahoma,system-ui
 .val.s1{font-size:clamp(14px,4.2vw,18px)}
 .val.s2{font-size:clamp(11px,3.2vw,14px)}
 .val small{font-size:10px;color:var(--mut);font-weight:500;margin-left:4px}
-.bar{flex:none;margin:10px -10px 0;background:var(--bar);border-radius:22px 22px 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.bar{flex:none;background:var(--bar);border-radius:22px 22px 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
 .meta{display:flex;justify-content:space-between;align-items:center;color:var(--mut);font-size:13px;direction:ltr}
 .meta b{color:var(--tx);font-weight:600}
 .theme{width:36px;height:36px;border-radius:50%;border:0;background:var(--seg);color:var(--tx);font-size:17px}
@@ -31,12 +32,16 @@ body{background:var(--bg);color:var(--tx);font-family:Vazirmatn,Tahoma,system-ui
 .seg button{border:0;background:none;color:var(--mut);font-size:14px;font-weight:600;font-family:inherit;padding:9px;border-radius:17px}
 .seg button.on{background:var(--on);color:var(--tx)}
 #unit[hidden]{display:none}
-.dbg{grid-column:1/-1;font-size:11px;color:var(--mut);direction:ltr;overflow:auto;word-break:break-all}
-.err{grid-column:1/-1;display:grid;place-items:center;text-align:center;color:var(--mut)}
+.search{width:100%;border:0;border-radius:16px;background:var(--card);color:var(--tx);font:inherit;font-size:14px;padding:11px 14px;margin-bottom:10px;outline:none}
+.search::placeholder{color:var(--mut)}
+.err{grid-column:1/-1;padding:40px 0;text-align:center;color:var(--mut)}
 </style>
 </head>
 <body>
-<div class="grid" id="grid"></div>
+<div class="scroll" id="scroll">
+  <input class="search" id="q" type="search" placeholder="جستجو…" autocomplete="off">
+  <div class="grid" id="grid"></div>
+</div>
 <div class="bar">
   <div class="meta"><b id="date"></b><span>@Fergus_price_bot</span><button class="theme" id="theme" aria-label="theme">☀</button></div>
   <div class="seg" id="unit"><button data-u="usd" class="on">Dollar</button><button data-u="irt">Toman</button></div>
@@ -46,55 +51,71 @@ body{background:var(--bg);color:var(--tx);font-family:Vazirmatn,Tahoma,system-ui
 const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); try{ tg?.disableVerticalSwipes?.(); }catch{}
 
 const flag = c => `https://flagcdn.com/w80/${c}.png`;
-const coin = c => `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/svg/color/${c}.svg`;
+const coinImg = c => `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/svg/color/${c.toLowerCase()}.svg`;
 const BAR = '<svg viewBox="0 0 46 46"><rect width="46" height="46" fill="#2a2a2f"/><path d="M9 29l6-10h20l4 10z" fill="#f3c24b"/><path d="M5 35l5-8h22l4 8z" fill="#d89a1d"/><path d="M15 19h20l-3 8H10z" fill="#ffd96b"/></svg>';
 const SEKE = '<svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="23" fill="#2a2418"/><circle cx="23" cy="23" r="16" fill="#e5b33a"/><circle cx="23" cy="23" r="12" fill="none" stroke="#b9861c" stroke-width="1.5"/><circle cx="23" cy="20" r="4" fill="#b9861c"/><path d="M15 31c2-6 14-6 16 0z" fill="#b9861c"/></svg>';
 const TON = '<svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="23" fill="#1da1f2"/><path d="M12 15h22L23 35z" fill="#fff"/><path d="M23 15v20" stroke="#1da1f2" stroke-width="2"/></svg>';
 
-// [code, label, bg color, image url or inline svg]
+// [api code, Persian name, background, icon (flag code in 2 letters, or inline svg)]
+const F = (code, name, cc) => [code, name, '#2a2a2f', flag(cc)];
 const FX = [
-  ['USD','دلار آمریکا','#3c5a9a',flag('us')],['EUR','یورو','#1f4fb8',flag('eu')],
-  ['GBP','پوند انگلیس','#c8102e',flag('gb')],['SEKE','سکه امامی','#2a2418',SEKE],
-  ['GOLD18','گرم ۱۸','#2a2a2f',BAR],['GOLD24','گرم ۲۴','#2a2a2f',BAR],
-  ['TRY','لیر ترکیه','#e30a17',flag('tr')],['TMT','منات ترکمنستان','#00843d',flag('tm')],
-  ['AED','درهم امارات','#00732f',flag('ae')]];
-const CR = [
-  ['BTC','BTC','#f7931a',coin('btc')],['TRX','TRX','#e50914',coin('trx')],
-  ['GRAM','GRAM (TON)','#1da1f2',TON],['USDT','USDT','#26a17b',coin('usdt')],
-  ['ETH','ETH','#627eea',coin('eth')],['SHIB','SHIB','#e8452c',coin('shib')],
-  ['XRP','XRP','#23292f',coin('xrp')],['SOL','SOL','#9945ff',coin('sol')]];
+  F('USD','دلار آمریکا','us'), F('EUR','یورو','eu'), F('GBP','پوند انگلیس','gb'),
+  ['SEKE','سکه امامی','#2a2418',SEKE], ['GOLD18','گرم ۱۸','#2a2a2f',BAR], ['GOLD24','گرم ۲۴','#2a2a2f',BAR],
+  F('TRY','لیر ترکیه','tr'), F('TMT','منات ترکمنستان','tm'), F('THB','بات تایلند','th'),
+  F('TJS','سامانی تاجیکستان','tj'), F('SGD','دلار سنگاپور','sg'), F('SYP','لیر سوریه','sy'),
+  F('SAR','ریال عربستان','sa'), F('SEK','کرون سوئد','se'), F('QAR','ریال قطر','qa'),
+  F('RUB','روبل روسیه','ru'), F('OMR','ریال عمان','om'), F('PKR','روپیه پاکستان','pk'),
+  F('NOK','کرون نروژ','no'), F('NZD','دلار نیوزیلند','nz'), F('KWD','دینار کویت','kw'),
+  F('MYR','رینگیت مالزی','my'), F('KGS','سوم قرقیزستان','kg'), F('KRW','وون کره جنوبی','kr'),
+  F('IQD','دینار عراق','iq'), F('JPY','ین ژاپن','jp'), F('GEL','لاری گرجستان','ge'),
+  F('INR','روپیه هند','in'), F('CNY','یوان چین','cn'), F('DKK','کرون دانمارک','dk'),
+  F('CAD','دلار کانادا','ca'), F('CHF','فرانک سوئیس','ch'), F('AZN','منات آذربایجان','az'),
+  F('BHD','دینار بحرین','bh'), F('AMD','درام ارمنستان','am'), F('AUD','دلار استرالیا','au'),
+  F('AED','درهم امارات','ae'), F('AFN','افغانی','af'),
+];
+const COLORS = {BTC:'#f7931a',TRX:'#e50914',USDT:'#26a17b',ETH:'#627eea',SHIB:'#e8452c',XRP:'#23292f',SOL:'#9945ff',BNB:'#f3ba2f',DOGE:'#c2a633'};
+const CRYPTO_ORDER = ['BTC','TRX','GRAM','USDT','ETH','SHIB','XRP','SOL','BNB','DOGE','ADA','BCH','LINK','ZEC','PEPE','TAO','AAVE','BGB','OKB','NEAR','ETC','WLD','APT','ONDO','KAS','ARB','GT','ALGO','ATOM','FIL','KCS','VET','BONK','FLR','SEI','OP','CRV','XTZ','STX','DASH','LDO','GRT','JASMY','WIF','GALA','SAND','THETA','MANA','AR','GLM','XEC','1INCH','RUNE','AXS','DYDX','AIOZ','AKT','MINA','ZIL','KAVA','BLUR','NOT','MKR','RENDER','LTC','AVAX','DOT','SUI'];
+const CR = CRYPTO_ORDER.map(c => c === 'GRAM' ? ['GRAM','GRAM (TON)','#1da1f2',TON] : [c,c,COLORS[c]||'#2a2a2f',coinImg(c)]);
 
-let tab = 'fx', unit = 'usd', data = null;
+let tab = 'fx', unit = 'usd', data = null, query = '';
 const $ = id => document.getElementById(id);
 
 function icon(code, bg, src){
   const inner = src.startsWith('<svg') ? src
-    : `<img src="${src}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`;
+    : `<img src="${src}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`;
   return `<div class="ico" style="background:${bg}">${code.slice(0,3)}${inner}</div>`;
 }
 function fmt(n){
   if (n >= 1000) return Math.round(n).toLocaleString('en-US');
   if (n >= 1) return n.toLocaleString('en-US',{maximumFractionDigits:4});
-  return n.toFixed(8).replace(/0+$/,'');
+  const s = n.toFixed(10).replace(/0+$/,'');
+  return s.length > 12 ? n.toPrecision(4).replace(/0+$/,'') : s;
+}
+function card(label, code, bg, src, v, u, c){
+  const f = fmt(v), cls = f.length > 11 ? 's2' : f.length > 8 ? 's1' : '';
+  const chg = c ? `<div class="chg ${c>0?'up':'dn'}">${c>0?'▲':'▼'} ${Math.abs(c).toFixed(2)}%</div>` : '';
+  return `<div class="card"><div class="top"><div class="name">${label}</div>${icon(code,bg,src)}</div>
+    <div>${chg}<div class="val ${cls}">${f}<small>${u}</small></div></div></div>`;
 }
 function render(){
-  const g = $('grid'); g.innerHTML = '';
-  $('unit').hidden = tab === 'fx';
+  const g = $('grid'); $('unit').hidden = tab === 'fx';
   if (!data){ g.innerHTML = '<div class="err">در حال دریافت قیمت‌ها…</div>'; return; }
-  const p = data.prices, usdt = p.USDT?.price;
-  for (const [code,label,bg,src] of (tab === 'fx' ? FX : CR)){
-    const x = p[code]; if (!x || !x.price) continue;
-    let v = x.price, u = 'تومان';
-    if (tab === 'crypto' && unit === 'usd' && usdt){ v = code === 'USDT' ? 1 : x.price/usdt; u = 'USDT'; }
-    const f = fmt(v), cls = f.length > 11 ? 's2' : f.length > 8 ? 's1' : '';
-    const c = x.change || 0;
-    const chg = c ? `<div class="chg ${c>0?'up':'dn'}">${c>0?'▲':'▼'} ${Math.abs(c).toFixed(2)}%</div>` : '';
-    g.insertAdjacentHTML('beforeend',
-      `<div class="card"><div class="top"><div class="name">${label}</div>${icon(code,bg,src)}</div>
-       <div>${chg}<div class="val ${cls}">${f}<small>${u}</small></div></div></div>`);
+  const q = query.trim().toLowerCase(); let out = '';
+  if (tab === 'fx'){
+    for (const [code,label,bg,src] of FX){
+      const x = data.fx[code]; if (!x || !x.price) continue;
+      if (q && !(label.toLowerCase().includes(q) || code.toLowerCase().includes(q))) continue;
+      out += card(label, code, bg, src, x.price, 'تومان', x.change);
+    }
+  } else {
+    for (const [code,label,bg,src] of CR){
+      const x = data.crypto[code]; if (!x) continue;
+      if (q && !(label.toLowerCase().includes(q) || code.toLowerCase().includes(q))) continue;
+      const usd = unit === 'usd';
+      out += card(label, code, bg, src, usd ? x.usd : x.usd * data.usdt, usd ? 'USDT' : 'تومان', x.change);
+    }
   }
-  if (location.search.includes('debug')) g.insertAdjacentHTML('beforeend','<div class="dbg">'+Object.keys(p).join(' ')+'</div>');
-  if (!g.children.length) g.innerHTML = '<div class="err">قیمتی پیدا نشد</div>';
+  g.innerHTML = out || '<div class="err">چیزی پیدا نشد</div>';
 }
 function clock(){
   $('date').textContent = new Intl.DateTimeFormat('fa-IR-u-ca-persian',
@@ -105,11 +126,13 @@ async function load(){
   render();
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
-  tab = b.dataset.t; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); render();
+  tab = b.dataset.t; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('scroll').scrollTop = 0; render();
 });
 document.querySelectorAll('#unit button').forEach(b => b.onclick = () => {
   unit = b.dataset.u; document.querySelectorAll('#unit button').forEach(x => x.classList.toggle('on', x === b)); render();
 });
+$('q').oninput = e => { query = e.target.value; render(); };
 $('theme').onclick = () => {
   document.documentElement.classList.toggle('light');
   $('theme').textContent = document.documentElement.classList.contains('light') ? '☾' : '☀';
